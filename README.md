@@ -236,9 +236,9 @@ Seeded via `database/seed.sql` (passwords hashed with `bcrypt`):
 
 | Role | Username | Email | Password | Permissions |
 | --- | --- | --- | --- | --- |
-| **Administrator** | `admin` | `admin@medicare.org` | `Admin@123` | Full access (manage doctors, departments, staff, rooms, users, delete records) |
-| **Staff** | `reception` | `reception@medicare.org` | `Staff@123` | Manage patients, appointments, EMR, prescriptions, admissions, billing & payments |
-| **Staff** | `billing_staff` | `billing@medicare.org` | `Staff@123` | Billing, payments, and daily front-desk clinical workflows |
+| **Administrator** | `admin` | `admin@medicare.org` | `YOUR_DATABASE_PASSWORD` | Full access (manage doctors, departments, staff, rooms, users, delete records) |
+| **Staff** | `reception` | `reception@medicare.org` | `YOUR_DATABASE_PASSWORD` | Manage patients, appointments, EMR, prescriptions, admissions, billing & payments |
+| **Staff** | `billing_staff` | `billing@medicare.org` | `YOUR_DATABASE_PASSWORD` | Billing, payments, and daily front-desk clinical workflows |
 
 ---
 
