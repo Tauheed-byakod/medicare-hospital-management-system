@@ -38,22 +38,48 @@ function parseSqlStatements(sqlText) {
   return statements;
 }
 
+/**
+ * Adapts CREATE DATABASE / USE medicare_hms statements when deploying to managed cloud MySQL
+ * providers that assign a custom database name and restrict CREATE DATABASE privileges.
+ */
+function filterStatementsForDb(statements, dbName) {
+  return statements.filter((stmt) => {
+    const normalized = stmt.replace(/\s+/g, ' ').trim();
+    if (/^CREATE DATABASE\b/i.test(normalized)) {
+      return false;
+    }
+    if (/^USE\s+`?medicare_hms`?$/i.test(normalized)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 async function run() {
   const forceReset = process.argv.includes('--force');
   const dbName = process.env.DB_NAME || 'medicare_hms';
 
-  const connection = await mysql.createConnection({
+  const connConfig = {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || ''
-  });
+    password: process.env.DB_PASSWORD || '',
+    ...(process.env.DB_SSL === 'true'
+      ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true' } }
+      : {})
+  };
+
+  const connection = await mysql.createConnection(connConfig);
 
   try {
-    await connection.query(
-      `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-    );
-    await connection.query(`USE \`${dbName}\``);
+    try {
+      await connection.query(`USE \`${dbName}\``);
+    } catch {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+      );
+      await connection.query(`USE \`${dbName}\``);
+    }
 
     const [existingTables] = await connection.query('SHOW TABLES');
     if (existingTables.length > 0 && !forceReset) {
@@ -67,14 +93,14 @@ async function run() {
     const schemaSql = fs.readFileSync(path.join(rootDir, 'database', 'schema.sql'), 'utf8');
     const seedSql = fs.readFileSync(path.join(rootDir, 'database', 'seed.sql'), 'utf8');
 
-    console.log('⏳ Applying database/schema.sql...');
-    for (const stmt of parseSqlStatements(schemaSql)) {
+    console.log(`⏳ Applying database/schema.sql to '${dbName}'...`);
+    for (const stmt of filterStatementsForDb(parseSqlStatements(schemaSql), dbName)) {
       await connection.query(stmt);
     }
     console.log('✅ Schema, views, triggers, and stored procedures created.');
 
-    console.log('⏳ Applying database/seed.sql...');
-    for (const stmt of parseSqlStatements(seedSql)) {
+    console.log(`⏳ Applying database/seed.sql to '${dbName}'...`);
+    for (const stmt of filterStatementsForDb(parseSqlStatements(seedSql), dbName)) {
       await connection.query(stmt);
     }
     console.log('✅ Sample data seeded successfully.');

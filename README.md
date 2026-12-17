@@ -242,3 +242,34 @@ Seeded via `database/seed.sql` (passwords hashed with `bcrypt`):
 
 ---
 
+## 9. Free Cloud Deployment & Updating Without Data Loss
+
+MediCare is pre-configured for free 3-tier cloud deployment:
+- **Database:** Free Cloud MySQL/MariaDB (e.g. **Clever Cloud** MySQL add-on or **filess.io** — choose a provider that supports MySQL triggers & stored procedures)
+- **Backend API:** **Render** Free Web Service (`render.yaml` + `backend/`)
+- **Frontend SPA:** **Vercel** Hobby Tier (`frontend/vercel.json` + `frontend/`)
+
+### Environment Variables Summary
+
+**Backend (Render):**
+- `NODE_ENV=production`
+- `PORT=10000`
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` (from your cloud MySQL provider)
+- `DB_SSL=true`
+- `JWT_SECRET` (long random string)
+- `CLIENT_URL` (your Vercel URL, e.g., `https://medicare-hms.vercel.app`)
+
+**Frontend (Vercel — Root Directory: `frontend`):**
+- `VITE_API_URL` (your Render API URL + `/api`, e.g., `https://medicare-hms-api.onrender.com/api`)
+
+### Updating After Deployment Without Losing Data
+1. Make code changes locally and push to `main`:
+   ```powershell
+   git add .
+   git commit -m "Describe your update"
+   git push origin main
+   ```
+2. **Vercel** and **Render** automatically rebuild and redeploy your app from GitHub.
+3. Because `backend/scripts/initDb.js` checks for existing tables and skips reset unless `--force` is passed—and the production server (`npm start`) never drops or seeds tables—your live MySQL patient, appointment, and billing data remains intact across all deployments.
+
+

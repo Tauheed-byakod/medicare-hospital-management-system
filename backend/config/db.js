@@ -8,9 +8,16 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'medicare_hms',
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: Number(process.env.DB_POOL_LIMIT || 10),
   queueLimit: 0,
-  dateStrings: true
+  dateStrings: true,
+  ...(process.env.DB_SSL === 'true'
+    ? {
+        ssl: {
+          rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true'
+        }
+      }
+    : {})
 };
 
 const pool = mysql.createPool(dbConfig);
