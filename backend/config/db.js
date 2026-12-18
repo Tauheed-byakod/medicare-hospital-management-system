@@ -1,6 +1,8 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
 const dbConfig = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
@@ -8,7 +10,10 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'medicare_hms',
   waitForConnections: true,
-  connectionLimit: Number(process.env.DB_POOL_LIMIT || 4),
+  connectionLimit: Number(process.env.DB_POOL_LIMIT || (isServerless ? 1 : 4)),
+  maxIdle: isServerless ? 0 : 2,
+  idleTimeout: isServerless ? 5000 : 30000,
+  enableKeepAlive: !isServerless,
   queueLimit: 0,
   dateStrings: true,
   ...(process.env.DB_SSL === 'true'
