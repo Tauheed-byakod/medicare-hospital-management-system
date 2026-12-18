@@ -10,7 +10,7 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'medicare_hms',
   waitForConnections: true,
-  connectionLimit: Number(process.env.DB_POOL_LIMIT || (isServerless ? 1 : 4)),
+  connectionLimit: isServerless ? 1 : Number(process.env.DB_POOL_LIMIT || 4),
   maxIdle: isServerless ? 0 : 2,
   idleTimeout: isServerless ? 5000 : 30000,
   enableKeepAlive: !isServerless,
