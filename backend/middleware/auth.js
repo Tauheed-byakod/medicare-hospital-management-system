@@ -7,15 +7,23 @@ const JWT_SECRET = process.env.JWT_SECRET || 'medicare_hms_dev_secret';
  * Verifies JWT Bearer token and attaches authenticated user to req.user.
  */
 async function authenticate(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Authentication required. Please log in.' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  let decoded;
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Authentication required. Please log in.' });
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch (error) {
+    if (error.name === 'TokenExpiredError') {
+      return res.status(401).json({ message: 'Session expired. Please log in again.' });
     }
+    return res.status(401).json({ message: 'Invalid authentication token.' });
+  }
 
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-
+  try {
     const [rows] = await pool.query(
       'SELECT user_id, username, full_name, email, role, is_active FROM Users WHERE user_id = ?',
       [decoded.user_id]
@@ -26,12 +34,9 @@ async function authenticate(req, res, next) {
     }
 
     req.user = rows[0];
-    next();
-  } catch (error) {
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({ message: 'Session expired. Please log in again.' });
-    }
-    return res.status(401).json({ message: 'Invalid authentication token.' });
+    return next();
+  } catch (dbError) {
+    return next(dbError);
   }
 }
 

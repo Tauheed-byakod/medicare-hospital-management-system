@@ -53,29 +53,38 @@ export default function RoomsBedsPage() {
   const [bedModalOpen, setBedModalOpen] = useState(false);
   const [bedForm, setBedForm] = useState({ room_id: '', bed_number: '' });
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
+  const fetchLookups = useCallback(async () => {
     try {
-      const [roomRes, bedRes, admRes, patRes, docRes, deptRes] = await Promise.all([
-        api.get('/rooms'),
-        api.get('/beds', { params: { room_type: roomTypeFilter, status: bedStatusFilter } }),
-        api.get('/admissions'),
-        api.get('/patients', { params: { limit: 100 } }),
-        api.get('/doctors'),
-        api.get('/departments')
-      ]);
-      setRooms(roomRes.data.data);
-      setBeds(bedRes.data.data);
-      setAdmissions(admRes.data.data);
+      const patRes = await api.get('/patients', { params: { limit: 100 } });
+      const docRes = await api.get('/doctors');
+      const deptRes = await api.get('/departments');
       setPatients(patRes.data.data);
       setDoctors(docRes.data.data);
       setDepartments(deptRes.data.data);
+    } catch {
+      // handled silently if unmounted
+    }
+  }, []);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const roomRes = await api.get('/rooms');
+      const bedRes = await api.get('/beds', { params: { room_type: roomTypeFilter, status: bedStatusFilter } });
+      const admRes = await api.get('/admissions');
+      setRooms(roomRes.data.data);
+      setBeds(bedRes.data.data);
+      setAdmissions(admRes.data.data);
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
     } finally {
       setLoading(false);
     }
   }, [roomTypeFilter, bedStatusFilter, showToast]);
+
+  useEffect(() => {
+    fetchLookups();
+  }, [fetchLookups]);
 
   useEffect(() => {
     fetchAll();

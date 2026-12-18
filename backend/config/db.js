@@ -27,6 +27,33 @@ const dbConfig = {
 
 const pool = mysql.createPool(dbConfig);
 
+const TRANSIENT_DB_ERRORS = new Set([
+  'ER_USER_LIMIT_REACHED',
+  'ER_TOO_MANY_USER_CONNECTIONS',
+  'ECONNRESET',
+  'PROTOCOL_CONNECTION_LOST'
+]);
+
+async function withDbRetry(fn) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (TRANSIENT_DB_ERRORS.has(err.code) && attempt < 4) {
+        await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+const rawPoolQuery = pool.query.bind(pool);
+pool.query = (...args) => withDbRetry(() => rawPoolQuery(...args));
+
+const rawGetConnection = pool.getConnection.bind(pool);
+pool.getConnection = () => withDbRetry(() => rawGetConnection());
+
 /**
  * Verifies database connectivity on server startup.
  */
