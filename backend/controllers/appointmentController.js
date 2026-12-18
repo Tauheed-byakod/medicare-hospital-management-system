@@ -106,6 +106,20 @@ const updateAppointment = asyncHandler(async (req, res) => {
   const reason = (req.body.reason ?? cur.reason).trim();
   const notes = (req.body.notes ?? cur.notes ?? '').trim();
 
+  if (status !== 'Cancelled') {
+    const [conflicts] = await pool.query(
+      `SELECT appointment_code FROM Appointments
+       WHERE doctor_id = ? AND appointment_date = ? AND appointment_time = ? AND status <> 'Cancelled' AND appointment_id <> ?`,
+      [doctorId, apptDate, apptTime, appointmentId]
+    );
+    if (conflicts.length > 0) {
+      throw new AppError(
+        `Doctor already has an appointment (${conflicts[0].appointment_code}) at ${apptDate} ${apptTime.slice(0, 5)}. Please select another time slot.`,
+        409
+      );
+    }
+  }
+
   await pool.query(
     `UPDATE Appointments
      SET doctor_id = ?, appointment_date = ?, appointment_time = ?, reason = ?, status = ?, notes = ?

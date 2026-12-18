@@ -187,10 +187,25 @@ const recordPayment = asyncHandler(async (req, res) => {
     }
 
     // Trigger trg_payment_update_bill automatically updates Bills.paid_amount, pending_balance & payment_status
+    // (explicitly recalculate as well for managed cloud MySQL instances that restrict triggers)
     await conn.query(
       `INSERT INTO Payments (bill_id, payment_date, amount, payment_method, transaction_reference, received_by, notes)
        VALUES (?, NOW(), ?, ?, ?, ?, ?)`,
       [billId, payAmount, payment_method, transaction_reference.trim() || null, req.user.user_id, notes.trim() || null]
+    );
+
+    const [sumRows] = await conn.query(
+      'SELECT COALESCE(SUM(amount), 0.00) AS total_paid FROM Payments WHERE bill_id = ?',
+      [billId]
+    );
+    const totalPaid = Number(sumRows[0].total_paid);
+    const totalAmt = Number(bill.total_amount);
+    const newPending = Math.max(Number((totalAmt - totalPaid).toFixed(2)), 0);
+    const newStatus = newPending <= 0 ? 'Paid' : totalPaid > 0 ? 'Partially Paid' : 'Pending';
+
+    await conn.query(
+      'UPDATE Bills SET paid_amount = ?, pending_balance = ?, payment_status = ? WHERE bill_id = ?',
+      [totalPaid, newPending, newStatus, billId]
     );
 
     const [refreshed] = await conn.query('SELECT * FROM v_billing_summary WHERE bill_id = ?', [billId]);

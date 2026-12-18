@@ -42,7 +42,7 @@ function parseSqlStatements(sqlText) {
  * Adapts CREATE DATABASE / USE medicare_hms statements when deploying to managed cloud MySQL
  * providers that assign a custom database name and restrict CREATE DATABASE privileges.
  */
-function filterStatementsForDb(statements, dbName) {
+function filterStatementsForDb(statements) {
   return statements.filter((stmt) => {
     const normalized = stmt.replace(/\s+/g, ' ').trim();
     if (/^CREATE DATABASE\b/i.test(normalized)) {
@@ -93,16 +93,54 @@ async function run() {
     const schemaSql = fs.readFileSync(path.join(rootDir, 'database', 'schema.sql'), 'utf8');
     const seedSql = fs.readFileSync(path.join(rootDir, 'database', 'seed.sql'), 'utf8');
 
+    let triggersSkipped = false;
     console.log(`⏳ Applying database/schema.sql to '${dbName}'...`);
-    for (const stmt of filterStatementsForDb(parseSqlStatements(schemaSql), dbName)) {
-      await connection.query(stmt);
+    for (const stmt of filterStatementsForDb(parseSqlStatements(schemaSql))) {
+      try {
+        await connection.query(stmt);
+      } catch (err) {
+        // Managed MySQL hosts with binlog enabled and without SUPER block CREATE TRIGGER (errno 1419).
+        // Application controllers enforce the exact same rules transactionally.
+        if (err.errno === 1419 && /^CREATE\s+TRIGGER\b/i.test(stmt.trim())) {
+          triggersSkipped = true;
+          console.warn('⚠️ Trigger skipped (cloud MySQL lacks SUPER privilege for binlog triggers); backend transactional guards remain active.');
+          continue;
+        }
+        throw err;
+      }
     }
-    console.log('✅ Schema, views, triggers, and stored procedures created.');
+    console.log('✅ Schema, views, and stored procedures created.');
 
     console.log(`⏳ Applying database/seed.sql to '${dbName}'...`);
-    for (const stmt of filterStatementsForDb(parseSqlStatements(seedSql), dbName)) {
+    for (const stmt of filterStatementsForDb(parseSqlStatements(seedSql))) {
       await connection.query(stmt);
     }
+
+    if (triggersSkipped) {
+      // Reconcile bed occupancy and billing balances since triggers were skipped on this host
+      await connection.query(`
+        UPDATE Beds b
+        INNER JOIN Admissions a ON b.bed_id = a.bed_id AND a.status = 'Admitted'
+        SET b.status = 'Occupied'
+      `);
+      await connection.query(`
+        UPDATE Bills b
+        LEFT JOIN (
+          SELECT bill_id, COALESCE(SUM(amount), 0.00) AS total_paid
+          FROM Payments
+          GROUP BY bill_id
+        ) p ON b.bill_id = p.bill_id
+        SET b.paid_amount = COALESCE(p.total_paid, 0.00),
+            b.pending_balance = GREATEST(b.total_amount - COALESCE(p.total_paid, 0.00), 0.00),
+            b.payment_status = CASE
+              WHEN GREATEST(b.total_amount - COALESCE(p.total_paid, 0.00), 0.00) <= 0.00 THEN 'Paid'
+              WHEN COALESCE(p.total_paid, 0.00) > 0.00 THEN 'Partially Paid'
+              ELSE 'Pending'
+            END
+      `);
+      console.log('✅ Reconciled seeded bed statuses and billing payment totals.');
+    }
+
     console.log('✅ Sample data seeded successfully.');
   } finally {
     await connection.end();

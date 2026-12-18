@@ -168,11 +168,13 @@ const admitPatient = asyncHandler(async (req, res) => {
     }
 
     // Trigger trg_admission_bed_occupied automatically updates Beds.status = 'Occupied'
+    // (explicitly update as well for managed cloud MySQL instances that restrict triggers)
     const [result] = await conn.query(
       `INSERT INTO Admissions (patient_id, bed_id, admitting_doctor_id, admission_date, status, admission_reason)
        VALUES (?, ?, ?, NOW(), 'Admitted', ?)`,
       [Number(patient_id), Number(bed_id), Number(admitting_doctor_id), admission_reason.trim()]
     );
+    await conn.query("UPDATE Beds SET status = 'Occupied' WHERE bed_id = ?", [Number(bed_id)]);
 
     const [rows] = await conn.query('SELECT * FROM Admissions WHERE admission_id = ?', [result.insertId]);
     return rows[0];
@@ -195,12 +197,14 @@ const dischargePatient = asyncHandler(async (req, res) => {
     }
 
     // Trigger trg_discharge_bed_available automatically sets Beds.status = 'Available'
+    // (explicitly update as well for managed cloud MySQL instances that restrict triggers)
     await conn.query(
       `UPDATE Admissions
        SET status = 'Discharged', discharge_date = NOW(), discharge_notes = ?
        WHERE admission_id = ?`,
       [discharge_notes.trim() || null, admissionId]
     );
+    await conn.query("UPDATE Beds SET status = 'Available' WHERE bed_id = ?", [rows[0].bed_id]);
   });
 
   res.json({ message: 'Patient discharged and bed marked available.' });
