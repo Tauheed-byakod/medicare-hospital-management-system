@@ -8,7 +8,7 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'medicare_hms',
   waitForConnections: true,
-  connectionLimit: Number(process.env.DB_POOL_LIMIT || 10),
+  connectionLimit: Number(process.env.DB_POOL_LIMIT || 4),
   queueLimit: 0,
   dateStrings: true,
   ...(process.env.DB_SSL === 'true'
