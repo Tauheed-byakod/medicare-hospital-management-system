@@ -27,10 +27,16 @@ const PORT = Number(process.env.PORT || 5000);
 
 app.set('trust proxy', 1);
 
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-  .split(',')
-  .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+const allowedOrigins = [
+  ...(process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`]
+    : [])
+];
 
 app.use(
   helmet({
@@ -42,7 +48,11 @@ app.use(
     origin(origin, callback) {
       if (!origin) return callback(null, true);
       const normalized = origin.replace(/\/+$/, '');
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+      if (
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(normalized) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)
+      ) {
         return callback(null, true);
       }
       return callback(new Error(`CORS policy blocked origin: ${origin}`));
